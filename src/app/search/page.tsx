@@ -21,7 +21,7 @@ import { useMattermostAuth } from '@/hooks/useMattermostAuth';
 type DrawerType = 'atlassian' | 'google' | 'mattermost' | null;
 type ThemePreference = 'light' | 'dark' | 'system';
 
-const MEET_RECORDER_DOWNLOAD_URL = 'https://github.com/xinun/simple_recording_tool/releases/download/v0.1.1/MeetRecorder.exe';
+const MEET_RECORDER_DOWNLOAD_URL = 'https://github.com/xinun/simple_recording_tool/releases/download/v0.2.1/MeetRecorder.exe';
 const AI_DASHBOARD_DOWNLOAD_URL = 'https://github.com/xinun/AI-token-monitoring/releases/download/v0.3.6/AI-Token-0.3.6-windows-x64-setup.exe';
 
 

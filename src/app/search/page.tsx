@@ -24,6 +24,7 @@ type ThemePreference = 'light' | 'dark' | 'system';
 const MEET_RECORDER_DOWNLOAD_URL = 'https://github.com/xinun/simple_recording_tool/releases/download/v0.1.1/MeetRecorder.exe';
 const AI_DASHBOARD_DOWNLOAD_URL = 'https://github.com/xinun/AI-token-monitoring/releases/download/v0.3.6/AI-Token-0.3.6-windows-x64-setup.exe';
 
+
 interface MattermostConversationOption {
   id: string;
   label: string;
@@ -1681,7 +1682,7 @@ export default function SearchPage() {
             title="AI Token v0.3.6 · Windows x64 설치 파일 다운로드"
           >
             <IconDownload />
-            <span>AI 대시보드 다운로드</span>
+            <span>AI 토큰 조회 대시보드 다운로드</span>
           </a>
           </div></details>
           <div className="relative">

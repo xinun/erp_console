@@ -13,6 +13,8 @@ import type {
   DateRange,
 } from '@/lib/types';
 import { useGoogleAuth } from '@/hooks/useGoogleAuth';
+import { useAiAccess } from '@/hooks/useAiAccess';
+import { AiError, generateKeywords, summarizeResults, type AiAnswer } from '@/lib/ai-search-client';
 import { useAtlassianAuth, type AtlassianConnection, type AtlassianProduct } from '@/hooks/useAtlassianAuth';
 import { useMattermostAuth } from '@/hooks/useMattermostAuth';
 
@@ -1314,6 +1316,12 @@ function Sidebar({
 
 export default function SearchPage() {
   const google = useGoogleAuth();
+  const ai = useAiAccess(google);
+  const [aiSelected, setAiSelected] = useState<typeof ai.provider>();
+  const [aiProgress, setAiProgress] = useState('');
+  const [aiAnswer, setAiAnswer] = useState<AiAnswer | null>(null);
+  const [aiKeywords, setAiKeywords] = useState('');
+  const useAi = !!ai.provider && aiSelected === ai.provider;
   const atlassianAuth = useAtlassianAuth();
   const mattermost = useMattermostAuth();
 
@@ -1356,6 +1364,24 @@ export default function SearchPage() {
   const mainScrollRef = useRef<HTMLElement>(null);
   const searchSequenceRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const clear = window.setTimeout(() => {
+      setAiSelected(undefined);
+      if (!aiAbortRef.current) return;
+      aiAbortRef.current.abort();
+      aiAbortRef.current = null;
+      setAiAnswer(null);
+      setAiKeywords('');
+      setAiProgress('');
+      setResults([]);
+      setHasSearched(false);
+      setIsLoading(false);
+      closePreview();
+    }, 0);
+    return () => window.clearTimeout(clear);
+  }, [google.email, google.connected, closePreview]);
 
   useEffect(() => {
     const dismissPanels = (event: KeyboardEvent) => {
@@ -1417,8 +1443,9 @@ export default function SearchPage() {
   };
 
   const handleSearch = useCallback(async (mode: 'normal' | 'related' = 'normal') => {
-    const q = mode === 'related' ? submittedQuery : query.trim();
-    if (!q) return;
+    const question = mode === 'related' ? submittedQuery : query.trim();
+    if (!question) return;
+    const aiSearch = mode === 'normal' && useAi ? ai.provider : undefined;
 
     const atlassianConnected = atlassianAuth.getConnections('workspace').length > 0;
     const mattermostConnected = mattermost.connected;
@@ -1432,11 +1459,15 @@ export default function SearchPage() {
     searchAbortRef.current?.abort();
     const controller = new AbortController();
     searchAbortRef.current = controller;
+    aiAbortRef.current = aiSearch ? controller : null;
+    setAiAnswer(null);
+    setAiProgress('');
+    setAiKeywords('');
     const searchSequence = ++searchSequenceRef.current;
     setIsLoading(true);
     setHasSearched(true);
     setSubmittedConditions(JSON.stringify({ filters, excludedKeywords }));
-    if (mode === 'normal') setSubmittedQuery(q);
+    if (mode === 'normal') setSubmittedQuery(question);
     setErrors({});
     setResults([]);
     setResultSource('all');
@@ -1465,6 +1496,16 @@ export default function SearchPage() {
         return;
       }
 
+      const googleToken = google.getToken();
+      let q = question;
+      if (aiSearch) {
+        if (!googleToken) throw new AiError(401);
+        setAiProgress('질문에서 검색어를 추출하고 있습니다.');
+        q = await generateKeywords(question, aiSearch, googleToken, controller.signal);
+        if (controller.signal.aborted) return;
+        setAiKeywords(q);
+        setAiProgress('');
+      }
       const requestSearch = async (
         sources: SearchSource[],
         headers: Record<string, string>,
@@ -1500,7 +1541,6 @@ export default function SearchPage() {
           }
         }
       }
-      const googleToken = google.getToken();
       if (driveSources.length > 0 && googleToken) {
         serverRequests.push({ id: 'google-drive', label: 'Google Drive', sources: ['drive'], headers: { 'x-google-token': googleToken } });
       }
@@ -1519,17 +1559,13 @@ export default function SearchPage() {
         id,
         label: mode === 'related' ? `${label} 유사 검색` : label,
       })));
-      let resultCount = 0;
+      const collected = new Map<string, SearchResult>();
       await Promise.allSettled(serverRequests.map(async (entry) => {
         try {
           const data = await requestSearch(entry.sources, entry.headers, mode);
-          if (searchSequence !== searchSequenceRef.current) return;
-          resultCount += data.results.length;
-          setResults((current) => {
-            const merged = new Map(current.map((result) => [`${result.source}:${result.id}:${result.url}`, result]));
-            for (const result of data.results) merged.set(`${result.source}:${result.id}:${result.url}`, result);
-            return [...merged.values()];
-          });
+          if (controller.signal.aborted) return;
+          for (const result of data.results) collected.set(`${result.source}:${result.id}:${result.url}`, result);
+          setResults([...collected.values()]);
           setCounts((current) => ({
             jira: current.jira + data.counts.jira,
             confluence: current.confluence + data.counts.confluence,
@@ -1550,18 +1586,32 @@ export default function SearchPage() {
           }
         }
       }));
-      if (searchSequence === searchSequenceRef.current && mode === 'related' && resultCount > 0) {
-        setShowingRelatedResults(true);
+      if (controller.signal.aborted || !collected.size) return;
+      if (mode === 'related') setShowingRelatedResults(true);
+      if (aiSearch && googleToken) {
+        if (google.getToken() !== googleToken) throw new AiError(401);
+        setAiProgress('검색 결과를 검토하고 근거를 정리하고 있습니다.');
+        const answer = await summarizeResults(question, [...collected.values()], aiSearch, googleToken, controller.signal);
+        if (!controller.signal.aborted) setAiAnswer(answer);
       }
     } catch (error) {
-      setErrors({ global: error instanceof Error ? error.message : '서비스 연결에 실패했습니다.' });
+      if (controller.signal.aborted) return;
+      if (error instanceof AiError && [401, 403, 409].includes(error.status)) {
+        setAiSelected(undefined);
+        ai.retry();
+      }
+      const message = error instanceof Error ? error.message : '서비스 연결에 실패했습니다.';
+      setErrors(current => ({ ...current, global: message }));
     } finally {
-      if (searchSequence === searchSequenceRef.current) setIsLoading(false);
+      if (searchSequence === searchSequenceRef.current) {
+        setIsLoading(false);
+        setAiProgress('');
+      }
     }
-  }, [query, submittedQuery, excludedKeywords, filters, google, atlassianAuth, mattermost]);
+  }, [query, submittedQuery, excludedKeywords, filters, google, atlassianAuth, mattermost, useAi, ai]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') void handleSearch('normal');
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing && !isLoading) void handleSearch('normal');
   };
 
   const handlePreview = (result: SearchResult) => {
@@ -1622,6 +1672,13 @@ export default function SearchPage() {
   const visibleResults = [...conversationFilteredResults].sort((a, b) => {
     if (sortMode === 'newest') return new Date(b.date).getTime() - new Date(a.date).getTime();
     if (sortMode === 'oldest') return new Date(a.date).getTime() - new Date(b.date).getTime();
+    if (aiAnswer) {
+      const rank = (item: SearchResult) => {
+        const position = aiAnswer.references.indexOf(item);
+        return position < 0 ? Infinity : position;
+      };
+      if (rank(a) !== rank(b)) return rank(a) - rank(b);
+    }
     if (showingRelatedResults) return (b.similarityScore ?? 0) - (a.similarityScore ?? 0);
     return (b.relevanceScore ?? 0) - (a.relevanceScore ?? 0);
   });
@@ -1803,7 +1860,7 @@ export default function SearchPage() {
                     aria-label="통합 검색어"
                     aria-describedby={!hasAnyConnection ? 'connection-hint' : undefined}
                     disabled={!hasAnyConnection}
-                    placeholder="문서, 이슈, 대화 검색"
+                    placeholder={useAi ? '찾고 싶은 내용을 질문하세요' : '문서, 이슈, 대화 검색'}
                     className="search-query"
                   />
                 </div>
@@ -1813,9 +1870,33 @@ export default function SearchPage() {
                   className="search-submit"
                 >
                   {isLoading && <IconSpinner />}
-                  {isLoading ? '검색 중' : '검색'}
+                  {isLoading ? '검색 중' : useAi ? 'AI 검색' : '검색'}
                 </button>
               </div>
+              {ai.provider && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <label className="source-filter">
+                    <input type="checkbox" className="h-4 w-4 accent-[var(--text-primary)]"
+                      checked={useAi} disabled={isLoading} onChange={e => setAiSelected(e.target.checked ? ai.provider : undefined)} />
+                    AI 검색
+                  </label>
+                  {useAi && <span className="text-xs leading-5 text-[var(--text-secondary)]">
+                    질문과 검색 결과 최대 8건의 제목·발췌문을 {ai.provider === 'ollama' ? 'Ollama' : 'OpenAI'}로 보냅니다.
+                  </span>}
+                  {isLoading && useAi && (
+                    <button className="text-xs underline underline-offset-4" onClick={() => {
+                      searchAbortRef.current?.abort();
+                      setPendingSearches([]);
+                      setAiProgress('');
+                      setIsLoading(false);
+                      setHasSearched(results.length > 0);
+                    }}>중단</button>
+                  )}
+                </div>
+              )}
+              {ai.error && <p className="connection-hint" role="status">
+                {ai.error} <button className="underline underline-offset-4" onClick={ai.retry}>다시 확인</button>
+              </p>}
 
               {!hasAnyConnection && <p id="connection-hint" className="connection-hint">아래에서 서비스를 연결하면 검색할 수 있습니다.</p>}
               {hasAnyConnection && <>
@@ -1937,11 +2018,38 @@ export default function SearchPage() {
             {/* Results */}
             {hasSearched && (
               <>
+                {aiProgress && <p role="status" className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                  <IconSpinner /> {aiProgress}
+                </p>}
+                {aiKeywords && <section aria-label="AI 검색 결과" className="mb-3 border-l-2 border-[var(--control-border)] pl-4">
+                  <p className="text-xs text-[var(--text-secondary)]">AI 검색어 · {aiKeywords}</p>
+                  {aiAnswer && (
+                    <div aria-live="polite">
+                      <h2 className="mt-3 text-sm font-semibold">AI 요약</h2>
+                      <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-sm leading-6">
+                        {aiAnswer.summary || '검색 결과에서 답변에 필요한 근거를 찾지 못했습니다.'}
+                      </p>
+                      {aiAnswer.references.length > 0 && (
+                        <ol className="mt-2 space-y-1" aria-label="요약 근거">
+                          {aiAnswer.references.map((item, index) => (
+                            <li key={index}>
+                              <button type="button" onClick={() => handlePreview(item)}
+                                className="max-w-full truncate text-left text-xs leading-6 text-[var(--text-secondary)] underline underline-offset-4 hover:text-[var(--text-primary)]">
+                                {index + 1}. {item.key || allResultSourceOptions.find(option => option.value === item.source)?.label || item.source} · {item.title}
+                              </button>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  )}
+                </section>}
                 <div className="results-toolbar sticky top-0 z-10">
-                  <p className="text-sm text-gray-600">
+                  <p className="text-sm wrap-anywhere text-gray-600">
                     <span className="font-semibold text-gray-900">&apos;{submittedQuery}&apos;</span>{' '}
-                    검색 결과{' '}
-                    <span className="font-semibold text-[var(--text-primary)]" aria-live="polite">{isLoading && totalCount === 0 ? '검색 중' : `${totalCount}건`}</span>
+                    <span className="whitespace-nowrap">검색 결과{' '}
+                      <span className="font-semibold text-[var(--text-primary)]" aria-live="polite">{isLoading && totalCount === 0 ? '검색 중' : `${totalCount}건`}</span>
+                    </span>
                   </p>
                   {showingRelatedResults && (
                     <p className="mt-1 text-xs text-amber-700">
@@ -2119,7 +2227,7 @@ export default function SearchPage() {
                       <ResultCard
                         key={`${result.source}-${result.id}`}
                         result={result}
-                        query={submittedQuery}
+                        query={aiKeywords || submittedQuery}
                         onPreview={handlePreview}
                         selected={previewResult?.id === result.id && previewResult?.source === result.source}
                       />
@@ -2130,7 +2238,7 @@ export default function SearchPage() {
                     <div className="text-center py-16">
                       <p className="text-sm font-medium text-gray-500">검색 결과가 없습니다.</p>
                       <p className="text-xs text-gray-400 mt-1">다른 검색어로 다시 시도해보세요.</p>
-                      {!relatedSearchAttempted && /[가-힣]/.test(submittedQuery) && (
+                      {!aiKeywords && !relatedSearchAttempted && /[가-힣]/.test(submittedQuery) && (
                         <button
                           type="button"
                           onClick={() => void handleSearch('related')}
@@ -2219,7 +2327,7 @@ export default function SearchPage() {
       {previewResult && (
         <ResultPreview
           result={previewResult}
-          query={submittedQuery}
+          query={aiKeywords || submittedQuery}
           mattermostToken={previewMattermostToken}
           onClose={closePreview}
         />

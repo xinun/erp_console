@@ -33,6 +33,13 @@ ERP Console은 여러 사내 서비스의 검색 결과를 하나의 화면에 �
 
 공통 검색 타입은 `src/lib/types.ts`에 정의되어 있다.
 
+## 선택형 AI 검색
+
+- 웹에 `NEXT_PUBLIC_AI_SEARCH_URL`이 설정되고 Google이 연결되면 `src/hooks/useAiAccess.ts`가 브라우저에서 VM의 접근 권한을 확인한다. 허용된 계정만 AI 검색을 선택할 수 있다.
+- `src/lib/ai-search-client.ts`가 VM에서 검색어를 받아 기존 Vercel `/api/search`를 호출하는 화면에 전달한다. 실제 자료 조회 권한과 필터는 기존 서비스를 따른다. 검색어와 검색 결과는 Vercel을 경유한다.
+- 브라우저가 상위 최대 8건의 제목·출처·발췌문과 질문을 VM으로 보내 요약과 근거 번호를 받는다. 근거를 선택하면 기존 결과의 미리보기를 연다. AI 요약 실패 시 검색 목록은 유지한다.
+- [독립 Node.js 서비스](../services/internal-ai-search/README.md)는 각 요청의 Google 토큰을 검증하고 서버에 보관한 허용 이메일 목록을 확인한다. 개인용 Codex CLI, Ollama, OpenAI API 중 지정한 하나를 실행한다. VM용 환경변수는 웹 프로젝트에 등록하지 않는다.
+
 ## 인증 구조
 
 ### Atlassian

@@ -11,6 +11,8 @@ Jira, Confluence, Google Workspace(Drive, Docs 등)의 데이터를 한 곳에�
 
 Jira Service Management에서 생성된 고객 문의도 Jira 이슈이므로 별도 연결 없이 회사 Jira 검색 결과에 포함됩니다.
 
+선택 기능인 AI 검색은 사내망 또는 VPN에서 브라우저가 별도 VM의 API에 직접 연결합니다. 허용된 Google 계정만 검색어 생성과 결과 요약을 사용할 수 있습니다. 웹의 `NEXT_PUBLIC_AI_SEARCH_URL`을 비워 두면 일반 검색만 동작합니다. [VM 설치와 접근 권한 설정](services/internal-ai-search/README.md)을 참고하세요.
+
 ## 개발 서버 실행 방법
 
 ```bash

@@ -47,6 +47,10 @@ Atlassian OAuth의 `redirect_uri`는 브라우저의 현재 origin과 `/api/auth
 - 사용하는 모든 origin의 정확한 콜백 URL을 Atlassian Developer Console에 등록해야 한다.
 - 운영 작업은 주소가 고정된 `https://erp-console.vercel.app`을 우선한다.
 
+## 2026-12-22: AI 검색을 별도 VM에서 처리
+
+브라우저가 사내 VM의 모델 API를 직접 호출하고 자료 조회는 기존 Vercel 검색을 재사용한다. 기존 필터와 서비스별 접근 권한을 유지하면서 일반 검색과 AI 장애를 분리하기 위한 결정이다. 최초 Mattermost 전용 설계와 달리 Google 인증 이메일 허용 목록을 VM에서 확인한다. 개인용 Codex 실행은 단일 계정으로 제한한다. 모델에 전달할 검색 결과는 제목과 짧은 발췌문 및 출처로 한정하고 근거 번호는 실제 검색 목록과 대조한다.
+
 ## 새 결정 작성 형식
 
 ## 2026-08-04: Jira와 Confluence 계정 연결 분리

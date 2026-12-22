@@ -1,5 +1,7 @@
 # 사내 AI 검색 API 구조 및 설계 계획
 
+> 2026-12-22 현재 이 문서는 초기 설계 기록이다. 구현한 1차 버전은 Google 인증 이메일 허용 목록과 기존 Vercel 검색 API를 사용한다. 아래의 Mattermost 전용 사내 검색 경로는 구현되지 않았다. 현재 동작과 설정은 [VM 서비스 안내](../services/internal-ai-search/README.md)를 따른다.
+
 - 작성일: 2026-09-28
 - 상태: 설계 초안. 구현·서버 설정·배포는 수행하지 않았다.
 - 대상: 기존 ERP Console, 독립 사내 검색 API, Ollama의 `qwen3:8b`

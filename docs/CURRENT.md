@@ -5,10 +5,13 @@
 ## 현재 기준
 
 - 브랜치: `main`
-- 최근 확인 커밋: `fa31f04` (`recording 0.2.1 upgrade`)
+- 최근 확인 커밋: `2e69e1b` (`mcp 추가`)
+- 패키지 버전: `0.4.0`
 - 운영 주소: `https://erp-console.vercel.app/search`
 
 ## 최근 완료
+
+- 2026-12-22 버전 `0.4.0`의 `npm run lint`, `npm run build` 및 AI·검색 회귀 검사 18개를 통과했다. 사내 VM 설정과 실계정 테스트 세션이 없어 VPN, 실제 OAuth, 모델 추론 및 운영 활성화는 미검증이다.
 
 - 2026-12-22 선택형 AI 검색을 구현했다. [VM 서비스](../services/internal-ai-search/README.md)는 매 요청마다 Google 연결 토큰과 이메일 허용 목록을 검증한다. 브라우저는 VM에서 검색어를 생성하고 기존 Vercel 검색 API를 통해 자료를 조회한 후 상위 최대 8건을 요약한다. 근거 미리보기, 관련도 우선 표시, 중단, 장애 시 일반 검색을 지원한다. 웹의 `NEXT_PUBLIC_AI_SEARCH_URL`은 선택 사항이다. 실제 사용자 설정은 Git에서 제외했다. 운영 적용 전이다.
 

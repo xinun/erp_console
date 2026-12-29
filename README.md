@@ -34,6 +34,15 @@ npm run dev
 
 ---
 
+## INFO 조회 설정
+
+검색 화면의 **도구 → INFO 조회** 또는 `/info`에서 직원용 Notion 자료를 조회합니다. 직원은 통합검색의 연결 관리에서 회사 Confluence 계정을 연결합니다. 기존 Confluence OAuth 범위를 사용합니다.
+
+1. 직원 그룹만 조회할 수 있는 회사 Confluence 페이지를 정합니다. 게스트 또는 익명 열람이 가능한 페이지는 사용하지 않습니다. 회사 Confluence 사이트의 Cloud ID를 `INFO_CONFLUENCE_CLOUD_ID`에, 페이지 주소의 `/pages/` 뒤 숫자를 `INFO_CONFLUENCE_PAGE_ID`에 넣습니다. Cloud ID는 [Atlassian의 연결된 사이트 조회 안내](https://developer.atlassian.com/cloud/oauth/getting-started/making-calls-to-api/)를 참고합니다.
+2. Notion에 `INFO 공유용` 데이터베이스를 준비합니다. 속성은 `종류`(제목), `분류`(선택), `링크`(URL), `텍스트`(텍스트) 네 개로 구성하고 직원에게 보여 줄 자료만 넣습니다. 원본 INFO의 계정 정보는 복사하지 않습니다. **Manage data sources**에서 해당 데이터 소스 ID를 복사해 `INFO_NOTION_DATA_SOURCE_ID`에 넣습니다.
+3. Notion에 콘텐츠 읽기 권한을 가진 내부 연결을 만들고 `INFO 공유용` 데이터베이스만 연결합니다. 토큰을 서버 전용 `INFO_NOTION_TOKEN`에 저장합니다. [Notion 데이터 소스 조회 안내](https://developers.notion.com/reference/query-a-data-source)
+4. 설정을 반영한 뒤 직원 계정의 화면 조회와 비인가 계정·미연결 상태의 API 직접 접근을 각각 확인합니다.
+
 ## ⚙️ Atlassian (Jira/Confluence) 설정 가이드
 
 시스템에서 '간편 로그인(OAuth)'을 사용하기 위해서는 Atlassian Developer Console에서 앱을 등록해야 합니다.

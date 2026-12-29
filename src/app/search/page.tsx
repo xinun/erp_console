@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type {
   SearchResult,
@@ -1723,6 +1724,7 @@ export default function SearchPage() {
         <div className="workspace-utilities">
           <button type="button" className={`utility-button connection-trigger ${showConnections ? 'is-active' : ''}`} aria-expanded={showConnections} aria-controls="connection-manager" onClick={() => setShowConnections(!showConnections)}>연결 관리<span className="connection-count">{filterOptions.filter(option => option.available).length}</span></button>
           <details className="relative tools-menu"><summary className="utility-button cursor-pointer">도구 <IconChevronDown /></summary><div className="tools-popover flex flex-col gap-1">
+          <Link href="/info" className="menu-option">INFO 조회</Link>
           <a
             href={MEET_RECORDER_DOWNLOAD_URL}
             className="flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500/30"

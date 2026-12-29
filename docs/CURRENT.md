@@ -1,15 +1,19 @@
 # 현재 작업 상태
 
-마지막 갱신: 2026-12-22
+마지막 갱신: 2026-12-29
 
 ## 현재 기준
 
 - 브랜치: `main`
-- 최근 확인 커밋: `2e69e1b` (`mcp 추가`)
+- 최근 확인 커밋: `6860929` (`Release ERP Console v0.4.0`)
 - 패키지 버전: `0.4.0`
 - 운영 주소: `https://erp-console.vercel.app/search`
 
 ## 최근 완료
+
+- 2026-12-29 검색 화면의 **도구 → INFO 조회**에 읽기 전용 목록을 추가했다. `/api/info`는 기존 Confluence OAuth 토큰으로 직원 전용 페이지의 접근 권한을 확인한 뒤, 별도 Notion 공유용 DB에서 네 가지 승인된 열만 반환한다. 서버 환경변수와 자료 준비 절차는 [INFO 조회 설정](../README.md#info-조회-설정)에 기록했다. `npm run lint`, `npm run build`, 기존 18개와 INFO 4개 테스트가 통과했다. 로컬 프로덕션에서 메뉴 링크와 `/info` 렌더링, 미설정 503, 미로그인 401을 확인했다. 실제 직원·게스트 계정의 권한과 Notion 연결은 운영 설정 후 검증해야 한다.
+
+- 2026-12-29 사용처가 없는 Next.js 기본 SVG 5개, 중복 파비콘 `public/branding/favicon.ico`, 저장소에서 참조하지 않는 `deploy/ai_k8s/ai_architecture.png`를 삭제했다. 앱 파비콘은 `src/app/favicon.ico`를 사용하고, 배포 안내는 `deploy/ai_k8s/ai-ollama-architecture.png`를 참조한다. `npm run lint`, `npm run build` 및 기존 회귀 테스트 18개가 통과했다.
 
 - 2026-12-22 버전 `0.4.0`의 `npm run lint`, `npm run build` 및 AI·검색 회귀 검사 18개를 통과했다. 사내 VM 설정과 실계정 테스트 세션이 없어 VPN, 실제 OAuth, 모델 추론 및 운영 활성화는 미검증이다.
 

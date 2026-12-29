@@ -58,6 +58,7 @@ function readConnections(): AtlassianConnection[] {
 
 export function useAtlassianAuth() {
   const [connections, setConnections] = useState<AtlassianConnection[]>([]);
+  const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const authPopupRef = useRef<Window | null>(null);
   const popupWatcherRef = useRef<number | null>(null);
@@ -112,7 +113,7 @@ export function useAtlassianAuth() {
       localStorage.setItem(CONNECTIONS_KEY, JSON.stringify(refreshed));
       setConnections(refreshed);
     };
-    void restore();
+    void restore().finally(() => { if (!cancelled) setReady(true); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
@@ -267,6 +268,7 @@ export function useAtlassianAuth() {
 
   return {
     connected: connections.length > 0,
+    ready,
     loading,
     connections,
     hasClientId: !!clientId,

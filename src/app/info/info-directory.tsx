@@ -7,9 +7,9 @@ import type { InfoItem } from '@/lib/info-server';
 
 const errorMessages: Record<string, string> = {
   not_authenticated: 'Confluence 연결이 만료되었습니다. 통합검색의 연결 관리에서 다시 연결해 주세요.',
-  forbidden: '연결한 Confluence 계정에 INFO 열람 권한이 없습니다.',
+  forbidden: '연결한 계정에서 허용된 회사 이메일을 확인할 수 없습니다.',
   not_configured: 'INFO 조회가 아직 설정되지 않았습니다.',
-  confluence_unavailable: 'Confluence에서 열람 권한을 확인할 수 없습니다.',
+  atlassian_unavailable: 'Atlassian 계정을 확인할 수 없습니다.',
   info_unavailable: '업무 자료를 불러올 수 없습니다.',
 };
 
@@ -96,7 +96,7 @@ function AuthorizedDirectory({ token }: { token: string }) {
     return () => controller.abort();
   }, [token, attempt]);
 
-  if (!current) return <p role="status" className="text-slate-600">Confluence 권한을 확인하고 있습니다.</p>;
+  if (!current) return <p role="status" className="text-slate-600">회사 이메일을 확인하고 있습니다.</p>;
   if ('items' in current) return <InfoTable items={current.items} />;
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
@@ -109,13 +109,29 @@ function AuthorizedDirectory({ token }: { token: string }) {
   );
 }
 
-export function InfoDirectory({ cloudId }: { cloudId: string }) {
+export function InfoDirectory() {
   const { ready, getConnections } = useAtlassianAuth();
-  const connection = getConnections('workspace').find((item) =>
-    item.resource.id.toLowerCase() === cloudId.toLowerCase() && (!item.products || item.products.includes('confluence')));
+  const [selectedId, setSelectedId] = useState('');
+  const connections = getConnections('workspace').filter((item) => !item.products || item.products.includes('confluence'));
+  const connection = connections.find((item) => item.id === selectedId) ?? connections[0];
 
   if (!ready) return <p role="status" className="text-slate-600">Confluence 연결을 확인하고 있습니다.</p>;
-  if (connection) return <AuthorizedDirectory key={connection.id} token={connection.accessToken} />;
+  if (connection) return (
+    <>
+      {connections.length > 1 && (
+        <label className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+          Confluence 연결
+          <select value={connection.id} onChange={(event) => setSelectedId(event.target.value)}
+            className="h-10 max-w-full rounded-md border border-gray-200 bg-white px-3">
+            {connections.map((item) => (
+              <option key={item.id} value={item.id}>{item.label} · {item.user?.email || item.resource.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <AuthorizedDirectory key={connection.id} token={connection.accessToken} />
+    </>
+  );
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
       <p>INFO를 보려면 회사 Confluence 계정을 연결해야 합니다.</p>

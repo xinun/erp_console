@@ -5,8 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 const env = {
-  INFO_CONFLUENCE_CLOUD_ID: '11111111-1111-4111-8111-111111111111',
-  INFO_CONFLUENCE_PAGE_ID: '12345',
+  INFO_ALLOWED_EMAIL_DOMAIN: 'company.example',
   INFO_NOTION_DATA_SOURCE_ID: '22222222-2222-4222-8222-222222222222',
   INFO_NOTION_TOKEN: 'notion-test-token',
 };
@@ -32,7 +31,7 @@ function mockPage(id, title, url) {
   } };
 }
 
-function fixture({ config = env, accessStatus = 200, allowed = true, returnedPageId = env.INFO_CONFLUENCE_PAGE_ID,
+function fixture({ config = env, accessStatus = 200, profile = { email: 'staff@company.example' },
   fields = sharedFields } = {}) {
   const requests = [];
   const serverExports = {};
@@ -41,7 +40,7 @@ function fixture({ config = env, accessStatus = 200, allowed = true, returnedPag
     const url = new URL(input);
     requests.push({ url, options });
     if (url.hostname === 'api.atlassian.com') {
-      return Response.json({ results: allowed ? [{ content: { type: 'page', id: returnedPageId } }] : [] }, { status: accessStatus });
+      return Response.json(profile, { status: accessStatus });
     }
     if (url.pathname.endsWith('/query')) {
       const body = JSON.parse(options.body);
@@ -56,9 +55,9 @@ function fixture({ config = env, accessStatus = 200, allowed = true, returnedPag
   const context = { Response, URL, URLSearchParams, AbortSignal, fetch, process: { env: config } };
   vm.runInNewContext(server, { ...context, exports: serverExports, require: () => ({}) });
   vm.runInNewContext(route, { ...context, exports: routeExports, require: () => serverExports });
-  function request(token) {
+  function request(token, email) {
     return routeExports.GET(new Request('https://erp.example/api/info', {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(email ? { 'x-user-email': email } : {}) },
     }));
   }
   return { requests, request };
@@ -75,16 +74,31 @@ test('missing settings and missing authorization cannot trigger upstream calls',
   assert.equal(enabled.requests.length, 0);
 });
 
-test('expired, denied, wrong-page and failed Confluence requests never reach Notion', async () => {
+test('expired and failed Atlassian requests never reach Notion', async () => {
   for (const [options, expected] of [
-    [{ accessStatus: 401 }, 401], [{ allowed: false }, 403], [{ accessStatus: 403 }, 403],
-    [{ returnedPageId: 'other' }, 403], [{ accessStatus: 429 }, 502],
+    [{ accessStatus: 401 }, 401], [{ accessStatus: 403 }, 403], [{ accessStatus: 429 }, 502],
   ]) {
     const { request, requests } = fixture(options);
     assert.equal((await request('test-token')).status, expected);
     assert.equal(requests.length, 1);
     assert.equal(requests[0].url.hostname, 'api.atlassian.com');
   }
+});
+
+test('missing and non-matching emails are denied even with a client-supplied company email', async () => {
+  for (const profile of [null, {}, { email: 'staff@gmail.com' }, { email: 'staff@othercompany.example' },
+    { email: 'staff@sub.company.example' }, { email: 'staff@company.example.outside.test' },
+    { email: 'staff@outside.test@company.example' }]) {
+    const { request, requests } = fixture({ profile });
+    assert.equal((await request('test-token', 'claimed@company.example')).status, 403);
+    assert.equal(requests.length, 1);
+  }
+});
+
+test('an invalid configured domain disables the API', async () => {
+  const { request, requests } = fixture({ config: { ...env, INFO_ALLOWED_EMAIL_DOMAIN: '*.company.example' } });
+  assert.equal((await request('test-token')).status, 503);
+  assert.equal(requests.length, 0);
 });
 
 test('a source with any unapproved column is rejected before querying rows', async () => {
@@ -95,14 +109,13 @@ test('a source with any unapproved column is rejected before querying rows', asy
 });
 
 test('an authorized request reads all configured pages and returns only permitted fields', async () => {
-  const { request, requests } = fixture();
+  const { request, requests } = fixture({ profile: { email: 'staff@COMPANY.Example' } });
   const response = await request('test-token');
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
   assert.equal(requests.length, 4);
   const [access, schema, firstQuery, secondQuery] = requests;
-  assert.equal(access.url.pathname, `/ex/confluence/${env.INFO_CONFLUENCE_CLOUD_ID}/rest/api/search`);
-  assert.equal(access.url.searchParams.get('cql'), `type = page AND id = ${env.INFO_CONFLUENCE_PAGE_ID}`);
+  assert.equal(access.url.href, 'https://api.atlassian.com/me');
   assert.equal(access.options.headers.Authorization, 'Bearer test-token');
   assert.equal(schema.options.headers.Authorization, 'Bearer notion-test-token');
   assert.deepEqual(firstQuery.url.searchParams.getAll('filter_properties'), Object.keys(sharedFields));

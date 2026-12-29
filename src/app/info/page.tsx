@@ -19,7 +19,7 @@ export default function InfoPage() {
       </header>
       <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <h1 className="mb-6 text-2xl font-semibold">업무 자료</h1>
-        {config ? <InfoDirectory cloudId={config.cloudId} /> : (
+        {config ? <InfoDirectory /> : (
           <p className="rounded-lg border border-gray-200 bg-white px-4 py-6 text-slate-600">INFO 조회가 아직 설정되지 않았습니다.</p>
         )}
       </main>

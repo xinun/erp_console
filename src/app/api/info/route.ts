@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     if (access === 'expired') return errorResponse('not_authenticated', 401);
     if (access === 'denied') return errorResponse('forbidden', 403);
   } catch {
-    return errorResponse('confluence_unavailable', 502);
+    return errorResponse('atlassian_unavailable', 502);
   }
 
   try {

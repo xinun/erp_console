@@ -5,11 +5,13 @@
 ## 현재 기준
 
 - 브랜치: `main`
-- 최근 확인 커밋: `6860929` (`Release ERP Console v0.4.0`)
+- 최근 확인 커밋: `2b5e5f6` (`info 탭 생성`)
 - 패키지 버전: `0.4.0`
 - 운영 주소: `https://erp-console.vercel.app/search`
 
 ## 최근 완료
+
+- 2026-12-29 INFO 권한 기준을 Confluence 페이지 열람에서 Atlassian 계정의 회사 이메일 도메인으로 변경했다. API는 요청마다 Atlassian `/me`에서 이메일을 확인하고 `INFO_ALLOWED_EMAIL_DOMAIN`과 정확히 일치하면 Notion 공유용 DB를 조회한다. 기존 Cloud ID와 페이지 ID 설정은 필요 없다. lint, 프로덕션 빌드, 테스트 24개와 기존 Confluence 설정을 비운 로컬 프로덕션 미로그인 응답(401)을 확인했다. 실제 회사 계정과 운영 Notion 연결은 미검증이다.
 
 - 2026-12-29 검색 화면의 **도구 → INFO 조회**에 읽기 전용 목록을 추가했다. `/api/info`는 기존 Confluence OAuth 토큰으로 직원 전용 페이지의 접근 권한을 확인한 뒤, 별도 Notion 공유용 DB에서 네 가지 승인된 열만 반환한다. 서버 환경변수와 자료 준비 절차는 [INFO 조회 설정](../README.md#info-조회-설정)에 기록했다. `npm run lint`, `npm run build`, 기존 18개와 INFO 4개 테스트가 통과했다. 로컬 프로덕션에서 메뉴 링크와 `/info` 렌더링, 미설정 503, 미로그인 401을 확인했다. 실제 직원·게스트 계정의 권한과 Notion 연결은 운영 설정 후 검증해야 한다.
 

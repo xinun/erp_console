@@ -8,6 +8,7 @@ const fields = {
 } as const;
 
 const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const domainPattern = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export interface InfoItem {
   id: string;
@@ -18,15 +19,14 @@ export interface InfoItem {
 }
 
 export function getInfoConfig() {
-  const cloudId = process.env.INFO_CONFLUENCE_CLOUD_ID?.trim();
-  const pageId = process.env.INFO_CONFLUENCE_PAGE_ID?.trim();
+  const emailDomain = process.env.INFO_ALLOWED_EMAIL_DOMAIN?.trim().toLowerCase();
   const dataSourceId = process.env.INFO_NOTION_DATA_SOURCE_ID?.trim();
   const notionToken = process.env.INFO_NOTION_TOKEN?.trim();
 
-  if (!cloudId || !uuidPattern.test(cloudId) || !pageId || !/^[1-9]\d{0,19}$/.test(pageId) ||
+  if (!emailDomain || !domainPattern.test(emailDomain) ||
       !dataSourceId || !uuidPattern.test(dataSourceId) || !notionToken || /\s/.test(notionToken)) return null;
 
-  return { cloudId, pageId, dataSourceId, notionToken };
+  return { emailDomain, dataSourceId, notionToken };
 }
 
 type InfoConfig = NonNullable<ReturnType<typeof getInfoConfig>>;
@@ -34,19 +34,18 @@ type InfoConfig = NonNullable<ReturnType<typeof getInfoConfig>>;
 export async function checkInfoAccess(
   config: InfoConfig, token: string, signal: AbortSignal,
 ): Promise<'allowed' | 'expired' | 'denied'> {
-  const params = new URLSearchParams({ cql: `type = page AND id = ${config.pageId}`, limit: '1' });
-  const response = await fetch(`https://api.atlassian.com/ex/confluence/${config.cloudId}/rest/api/search?${params}`, {
+  const response = await fetch('https://api.atlassian.com/me', {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
     cache: 'no-store', redirect: 'error', signal,
   });
   if (response.status === 401) return 'expired';
   if (response.status === 403 || response.status === 404) return 'denied';
-  if (!response.ok) throw new Error('Confluence access check failed');
+  if (!response.ok) throw new Error('Atlassian identity request failed');
 
-  const { results } = await response.json();
-  if (!Array.isArray(results)) throw new Error('Unexpected Confluence response');
-  return results.some((result) => result?.content?.type === 'page' && result.content.id === config.pageId)
-    ? 'allowed' : 'denied';
+  const profile = await response.json();
+  const email = typeof profile?.email === 'string' ? profile.email : '';
+  const domain = email.match(/^[^@\s]+@([^@\s]+)$/)?.[1];
+  return domain?.toLowerCase() === config.emailDomain ? 'allowed' : 'denied';
 }
 
 function plainText(parts: unknown, maxLength: number) {
